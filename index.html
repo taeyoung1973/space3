@@ -1,0 +1,1425 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>우리 플립북</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;}
+  html,body{height:100%;}
+  body{
+    background:linear-gradient(135deg, #f7f8fa 0%, #eceef2 55%, #f1f2f5 100%);
+    font-family:'Pretendard','Noto Sans KR',sans-serif;color:#333844;
+    display:flex;flex-direction:column;align-items:center;
+    min-height:100%;padding:26px 16px 34px;position:relative;
+  }
+  .back-link{
+    position:absolute;top:22px;left:24px;
+    color:#8b93a3;font-size:12.5px;text-decoration:none;font-weight:600;
+    display:flex;align-items:center;gap:5px;
+  }
+  .back-link:hover{color:#2c313c;}
+
+  .hdr-sub{
+    font-size:11.5px;color:#9aa2b1;letter-spacing:.18em;font-weight:700;
+    text-align:center;margin-bottom:8px;text-transform:uppercase;
+  }
+  .hdr-title{font-size:19px;font-weight:800;color:#2c313c;text-align:center;margin-bottom:40px;}
+
+  .stage-wrap{display:flex;flex-direction:column;align-items:center;flex:1;justify-content:center;width:100%;}
+
+  .zoom-viewport{
+    position:relative;
+    height:min(560px,66vh);
+    aspect-ratio:var(--ar,0.707);
+    overflow:hidden;
+    touch-action:none;
+    transition:aspect-ratio .35s ease;
+  }
+  .stage{
+    position:relative;width:100%;height:100%;
+    perspective:2400px;
+    filter:drop-shadow(0 16px 38px rgba(30,34,48,.16)) drop-shadow(0 2px 8px rgba(30,34,48,.08));
+    transform-origin:center center;
+    transition:transform .15s ease-out;
+    cursor:grab;
+  }
+  .stage.dragging{cursor:grabbing;transition:none;}
+
+  .page-layer{
+    position:absolute;inset:0;overflow:hidden;z-index:1;
+    background-size:cover;background-position:center;background-color:#ffffff;
+  }
+  .page-layer.half{inset:auto;top:0;bottom:0;width:50%;}
+  .page-layer.half.left{left:0;}
+  .page-layer.half.right{right:0;}
+
+  .flip-leaf{
+    display:none;
+    position:absolute;top:0;bottom:0;z-index:5;
+    transform-style:preserve-3d;
+  }
+  .leaf-face{
+    position:absolute;inset:0;overflow:hidden;
+    background-size:cover;background-position:center;background-color:#ffffff;
+    backface-visibility:hidden;-webkit-backface-visibility:hidden;
+  }
+  .leaf-face.back{transform:rotateY(180deg);}
+  .flip-shade{position:absolute;top:0;bottom:0;z-index:6;pointer-events:none;opacity:0;}
+  .spine-shadow{
+    position:absolute;top:0;bottom:0;left:50%;width:70px;margin-left:-35px;z-index:3;
+    background:linear-gradient(to right, rgba(20,20,30,0) 0%, rgba(20,20,30,.14) 50%, rgba(20,20,30,0) 100%);
+    opacity:0;pointer-events:none;transition:opacity .25s;
+  }
+  .spine-shadow.on{opacity:1;}
+
+  .corner-zone{position:absolute;top:0;bottom:0;width:32%;z-index:8;cursor:pointer;}
+  .corner-zone.left{left:0;}
+  .corner-zone.right{right:0;}
+
+  .controls{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:22px;flex-wrap:wrap;}
+  .ctl-btn{
+    background:#ffffff;border:1px solid rgba(20,24,36,.08);color:#5b6270;
+    width:36px;height:36px;border-radius:50%;font-size:15px;cursor:pointer;
+    box-shadow:0 2px 7px rgba(20,24,36,.10);
+    display:flex;align-items:center;justify-content:center;transition:all .15s;
+  }
+  .ctl-btn:hover:not(:disabled){border-color:#c7ccd8;color:#1c2230;box-shadow:0 3px 10px rgba(20,24,36,.16);}
+  .ctl-btn:disabled{opacity:.28;cursor:default;}
+  .page-count{font-size:12.5px;color:#7d8494;font-weight:700;min-width:78px;text-align:center;}
+  .zoom-pct{
+    background:#ffffff;border:1px solid rgba(20,24,36,.08);color:#7d8494;
+    font-size:11.5px;font-weight:700;padding:0 13px;height:36px;border-radius:18px;
+    box-shadow:0 2px 7px rgba(20,24,36,.10);
+    display:flex;align-items:center;cursor:pointer;min-width:50px;justify-content:center;
+  }
+  .zoom-pct:hover{border-color:#c7ccd8;color:#1c2230;}
+  .divider{width:1px;height:20px;background:#d8dbe2;}
+
+  .hint{font-size:11px;color:#a7acb8;margin-top:16px;text-align:center;max-width:560px;line-height:1.7;}
+
+  .zoom-viewport.zoomed{
+    position:fixed;inset:0;width:100vw;height:100vh;z-index:300;
+    aspect-ratio:auto;
+    background:rgba(241,242,245,.97);
+    -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+    display:flex;align-items:center;justify-content:center;padding:52px;
+    transition:none;
+  }
+  .zoom-viewport.zoomed .stage{
+    width:auto;height:auto;max-width:100%;max-height:100%;
+    aspect-ratio:var(--ar,0.707);
+  }
+  body.is-zoomed{overflow:hidden;}
+  .zoom-exit{
+    display:none;position:fixed;top:22px;right:24px;z-index:301;
+    background:#ffffff;border:1px solid rgba(20,24,36,.08);color:#5b6270;
+    width:38px;height:38px;border-radius:50%;font-size:16px;cursor:pointer;
+    box-shadow:0 3px 10px rgba(20,24,36,.14);
+    align-items:center;justify-content:center;transition:all .15s;
+  }
+  .zoom-exit:hover{border-color:#c7ccd8;color:#1c2230;}
+  body.is-zoomed .zoom-exit{display:flex;}
+
+  /* ── 기본 틀 추가분: 재료 고르기 화면 · 글/그림 쪽 · 좁은 화면 ── */
+  .zoom-viewport{height:min(560px,66vh,calc((100vw - 32px) / var(--ar,0.707)));}
+  .pg-html{position:absolute;left:0;top:0;transform-origin:0 0;overflow:hidden;background:#ffffff;}
+  .book-hidden{display:none !important;}
+  .start-panel{
+    background:#ffffff;border:1px solid rgba(20,24,36,.08);border-radius:22px;
+    box-shadow:0 16px 38px rgba(30,34,48,.10),0 2px 8px rgba(30,34,48,.06);
+    padding:34px 30px;width:min(460px,100%);text-align:center;
+    display:flex;flex-direction:column;gap:16px;align-items:center;
+  }
+  .start-panel.drag{border-color:#9aa2b1;box-shadow:0 0 0 4px rgba(154,162,177,.18),0 16px 38px rgba(30,34,48,.10);}
+  .start-panel h2{font-size:17px;font-weight:800;color:#2c313c;}
+  .start-panel p{font-size:12.5px;color:#8b93a3;line-height:1.7;}
+  .start-btns{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;}
+  .start-btn{
+    background:#ffffff;border:1px solid rgba(20,24,36,.10);color:#2c313c;
+    font:inherit;font-size:13.5px;font-weight:700;padding:0 18px;height:42px;border-radius:21px;cursor:pointer;
+    box-shadow:0 2px 7px rgba(20,24,36,.10);transition:all .15s;
+  }
+  .start-btn:hover{border-color:#c7ccd8;box-shadow:0 3px 10px rgba(20,24,36,.16);}
+  .start-prog{font-size:12.5px;color:#5b6270;font-weight:700;min-height:20px;}
+</style>
+</head>
+<body>
+
+  <a id="back-link" class="back-link" href="#" style="display:none">← 돌아가기</a>
+
+  <div id="hdr-sub" class="hdr-sub"></div>
+  <div id="hdr-title" class="hdr-title"></div>
+
+  <div class="stage-wrap">
+    <div id="start-panel" class="start-panel book-hidden">
+      <h2>책을 펼칠 재료를 골라 주세요</h2>
+      <div class="start-btns">
+        <button class="start-btn" id="pick-pdf" type="button">📂 PDF 열기</button>
+        <button class="start-btn" id="pick-photos" type="button">🖼️ 사진 고르기</button>
+        <button class="start-btn" id="pick-sample" type="button">👀 예시 책 보기</button>
+      </div>
+      <p>PDF나 사진을 이 상자에 끌어다 놓아도 돼요.<br>파일은 서버로 보내지 않고 이 브라우저 안에서만 써요.</p>
+      <div id="start-prog" class="start-prog"></div>
+      <input id="file-pdf" type="file" accept="application/pdf" hidden>
+      <input id="file-photos" type="file" accept="image/*" multiple hidden>
+    </div>
+    <button id="zoom-exit" class="zoom-exit" title="확대 닫기">✕</button>
+    <div id="zoom-viewport" class="zoom-viewport book-hidden">
+      <div id="stage" class="stage">
+        <div id="slot-cover" class="page-layer"></div>
+        <div id="slot-left" class="page-layer half left"></div>
+        <div id="slot-right" class="page-layer half right"></div>
+        <div id="flip-leaf" class="flip-leaf">
+          <div id="leaf-front" class="leaf-face"></div>
+          <div id="leaf-back" class="leaf-face back"></div>
+        </div>
+        <div id="flip-shade" class="flip-shade"></div>
+        <div id="spine-shadow" class="spine-shadow"></div>
+        <div id="zone-prev" class="corner-zone left"></div>
+        <div id="zone-next" class="corner-zone right"></div>
+      </div>
+    </div>
+
+    <div id="controls" class="controls book-hidden">
+      <button id="btn-prev" class="ctl-btn">‹</button>
+      <div id="page-count" class="page-count">표지 1 / 1</div>
+      <button id="btn-next" class="ctl-btn">›</button>
+      <div class="divider"></div>
+      <button id="btn-zoom-out" class="ctl-btn">−</button>
+      <div id="zoom-pct" class="zoom-pct" title="클릭하면 100%로 초기화">100%</div>
+      <button id="btn-zoom-in" class="ctl-btn">+</button>
+    </div>
+    <div id="hint" class="hint book-hidden">좌우 가장자리 클릭 · 버튼 · 방향키(← →)로 한 장씩 넘기기 &nbsp;·&nbsp; 휠/핀치/+ − 로 확대·축소 &nbsp;·&nbsp; 태블릿은 밀어서 넘기기 &nbsp;·&nbsp; 확대 중에는 드래그로 이동</div>
+  </div>
+
+<script>
+// ✏️ ===== 여기부터 바꿔도 돼요 =====
+const BOOK = {
+  sub: "한눈에 펼치는 그림책 강의",   // 책 위 작은 회색 라벨
+  title: "초보자를 위한 부동산 경매 그림책",             // 책 위 굵은 제목
+  back: "", backLabel: "돌아가기",   // 돌아가기 링크 주소 (없으면 비워 두기)
+  pdf: "book.pdf",                 // 배포 후 같은 폴더에 이 PDF가 있으면 자동으로 열려요
+  photos: [],                      // 배포 후 같은 폴더의 사진 이름 목록: ["photo1.jpg", "photo2.jpg"]
+  pageW: 600, pageH: 848           // 글·그림 쪽(html)의 기준 크기(px). 이 크기에 맞춰 디자인하세요.
+};
+
+// 글·그림 쪽: 쪽 순서대로 { html: "..." }. 첫 번째가 표지예요. 비워 두면 'PDF 열기 / 사진 고르기' 화면이 나와요.
+const PAGES_HTML = [
+  // 1. 표지 (Cover)
+  {
+    html: `<div style="height:100%;box-sizing:border-box;padding:44px 42px 38px;background:linear-gradient(160deg,#fdf6eb 0%,#f5e8d3 55%,#eedcc0 100%);font-family:'Pretendard','Noto Sans KR',sans-serif;color:#35291e;display:flex;flex-direction:column;justify-content:space-between;position:relative;overflow:hidden;">
+      <div style="position:absolute;top:-55px;right:-55px;width:210px;height:210px;border-radius:50%;background:rgba(217,155,78,0.13);"></div>
+      <div style="position:absolute;bottom:-70px;left:-45px;width:240px;height:240px;border-radius:50%;background:rgba(138,101,62,0.09);"></div>
+
+      <div style="text-align:center;z-index:1;">
+        <div style="display:inline-block;background:#8c5a2b;color:#fff9f0;font-size:14px;font-weight:700;padding:7px 18px;border-radius:99px;letter-spacing:0.06em;margin-bottom:18px;box-shadow:0 4px 12px rgba(140,90,43,0.2);">한눈에 펼치는 그림책 강의</div>
+        <h1 style="font-size:38px;font-weight:900;line-height:1.26;color:#2b1f14;margin:0 0 14px;letter-spacing:-0.02em;">초보자를 위한<br><span style="color:#a85d1e;">부동산 경매 그림책</span></h1>
+        <p style="font-size:15.5px;line-height:1.6;color:#665341;margin:0 auto;max-width:450px;font-weight:500;">권리분석부터 입찰, 명도, 배당, 주의사항까지<br>양면 펼침 페이지로 쉽게 읽는 5단계 핵심 가이드</p>
+      </div>
+
+      <div style="display:flex;justify-content:center;align-items:center;margin:8px 0;z-index:1;">
+        <svg width="160" height="106" viewBox="0 0 180 120" fill="none">
+          <rect x="26" y="48" width="128" height="58" rx="8" fill="#fffaf3" stroke="#8c5a2b" stroke-width="3.5"/>
+          <path d="M16 52L90 12L164 52" stroke="#b8621b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="#f3c78b"/>
+          <rect x="74" y="68" width="32" height="38" rx="4" fill="#d99b4e" stroke="#8c5a2b" stroke-width="3"/>
+          <circle cx="99" cy="88" r="2.5" fill="#4a3118"/>
+          <rect x="42" y="64" width="20" height="20" rx="3" fill="#e6f2fa" stroke="#8c5a2b" stroke-width="2.5"/>
+          <rect x="118" y="64" width="20" height="20" rx="3" fill="#e6f2fa" stroke="#8c5a2b" stroke-width="2.5"/>
+          <circle cx="144" cy="24" r="14" fill="#ffd97d" stroke="#d4932a" stroke-width="2.5"/>
+          <text x="144" y="29" text-anchor="middle" font-size="14" font-weight="900" fill="#8c5a2b">₩</text>
+        </svg>
+      </div>
+
+      <div style="background:rgba(255,252,247,0.92);border:1.5px solid #dec6a4;border-radius:18px;padding:18px 22px;box-shadow:0 8px 20px rgba(74,50,25,0.07);z-index:1;">
+        <div style="font-size:14.5px;font-weight:800;color:#8c5a2b;margin-bottom:10px;display:flex;align-items:center;gap:6px;">
+          <span>📖</span><span>펼침 목차 · 총 5장 10페이지 구성</span>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:7px;font-size:14px;line-height:1.45;color:#3d2f22;">
+          <div><strong style="color:#a85d1e;">제1장 권리분석 (1~2쪽)</strong> : 등기부 확인과 말소기준권리</div>
+          <div><strong style="color:#a85d1e;">제2장 경매 입찰 (3~4쪽)</strong> : 현장 임장과 입찰표 제출</div>
+          <div><strong style="color:#a85d1e;">제3장 경매 명도 (5~6쪽)</strong> : 대화 협상과 원만한 이사</div>
+          <div><strong style="color:#a85d1e;">제4장 경매 배당 (7~8쪽)</strong> : 잔금 완납과 순위별 배당</div>
+          <div><strong style="color:#a85d1e;">제5장 주의할 점 (9~10쪽)</strong> : 인수 권리 확인과 철저한 조사</div>
+        </div>
+      </div>
+
+      <div style="text-align:center;font-size:13px;font-weight:700;color:#8c5a2b;z-index:1;">
+        오른쪽 가장자리나 '›' 버튼을 눌러 책장을 넘겨 보세요 (음악 재생)
+      </div>
+    </div>`
+  },
+
+  // 2. 1쪽 · 경매의 권리분석 ①
+  {
+    html: `<div style="height:100%;box-sizing:border-box;padding:44px 44px 38px;background:#fffbf4;font-family:'Pretendard','Noto Sans KR',sans-serif;color:#33291f;display:flex;flex-direction:column;justify-content:space-between;border-right:1px solid #efe4d2;">
+      <div>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+          <span style="background:#f5e4c8;color:#8a5219;font-size:13.5px;font-weight:800;padding:6px 14px;border-radius:99px;">1쪽 · 경매의 권리분석 ①</span>
+          <span style="font-size:13px;font-weight:700;color:#b09b82;">CHAPTER 01</span>
+        </div>
+        <h2 style="font-size:31px;font-weight:900;color:#2b1f14;margin:0 0 8px;letter-spacing:-0.02em;">등기부등본 꼼꼼히 보기</h2>
+        <p style="font-size:15px;color:#73614e;margin:0;line-height:1.5;">집의 신분증인 등기부등본을 열어 소유자와 빚의 기록을 살핍니다.</p>
+      </div>
+
+      <div style="background:linear-gradient(135deg,#fdf2df,#f8e6c7);border:1.5px solid #e6cfa9;border-radius:22px;padding:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;">
+        <svg width="260" height="175" viewBox="0 0 260 175" fill="none">
+          <rect x="28" y="18" width="142" height="138" rx="12" fill="#ffffff" stroke="#8a5219" stroke-width="3"/>
+          <rect x="44" y="34" width="66" height="14" rx="4" fill="#f3c78b"/>
+          <text x="77" y="45" text-anchor="middle" font-size="10" font-weight="800" fill="#6e3f10">갑구 · 소유권</text>
+          <line x1="44" y1="58" x2="150" y2="58" stroke="#d8c7b0" stroke-width="3" stroke-linecap="round"/>
+          <line x1="44" y1="70" x2="132" y2="70" stroke="#e5d7c3" stroke-width="3" stroke-linecap="round"/>
+          <rect x="44" y="88" width="66" height="14" rx="4" fill="#d4e6f9"/>
+          <text x="77" y="99" text-anchor="middle" font-size="10" font-weight="800" fill="#1e4d7b">을구 · 근저당</text>
+          <line x1="44" y1="112" x2="150" y2="112" stroke="#d8c7b0" stroke-width="3" stroke-linecap="round"/>
+          <line x1="44" y1="124" x2="124" y2="124" stroke="#e5d7c3" stroke-width="3" stroke-linecap="round"/>
+          <circle cx="176" cy="96" r="38" fill="#eef7ff" fill-opacity="0.88" stroke="#5b4632" stroke-width="5"/>
+          <circle cx="176" cy="96" r="29" stroke="#9ec5e8" stroke-width="2" stroke-dasharray="4 3"/>
+          <line x1="204" y1="124" x2="232" y2="152" stroke="#7d4a21" stroke-width="9" stroke-linecap="round"/>
+          <path d="M164 96L173 105L190 86" stroke="#2a7d4f" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <div style="font-size:13.5px;font-weight:700;color:#7a4b1e;background:#fffaf2;padding:6px 16px;border-radius:99px;border:1px solid #e3cba5;">표제부(집 정보) → 갑구(주인) → 을구(빚) 순서로 확인!</div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:14px;">
+        <div style="background:#ffffff;border:1.5px solid #e6d6be;border-radius:16px;padding:18px 20px;box-shadow:0 4px 12px rgba(60,40,20,0.04);">
+          <div style="font-size:17px;font-weight:800;color:#995618;margin-bottom:6px;">🏠 소유권 확인</div>
+          <div style="font-size:15.5px;line-height:1.55;color:#3d3126;">갑구에서 진짜 집주인과 압류·가압류 내역을 꼼꼼히 점검합니다.</div>
+        </div>
+        <div style="background:#ffffff;border:1.5px solid #e6d6be;border-radius:16px;padding:18px 20px;box-shadow:0 4px 12px rgba(60,40,20,0.04);">
+          <div style="font-size:17px;font-weight:800;color:#995618;margin-bottom:6px;">💳 빚과 권리 확인</div>
+          <div style="font-size:15.5px;line-height:1.55;color:#3d3126;">을구에서 은행 근저당권과 전세권 설정 금액을 파악합니다.</div>
+        </div>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;font-size:12.5px;color:#a89680;font-weight:700;">
+        <span>제1장 권리분석</span>
+        <span>- 1 -</span>
+      </div>
+    </div>`
+  },
+
+  // 3. 2쪽 · 경매의 권리분석 ②
+  {
+    html: `<div style="height:100%;box-sizing:border-box;padding:44px 44px 38px;background:#fffbf4;font-family:'Pretendard','Noto Sans KR',sans-serif;color:#33291f;display:flex;flex-direction:column;justify-content:space-between;">
+      <div>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+          <span style="background:#f5e4c8;color:#8a5219;font-size:13.5px;font-weight:800;padding:6px 14px;border-radius:99px;">2쪽 · 경매의 권리분석 ②</span>
+          <span style="font-size:13px;font-weight:700;color:#b09b82;">CHAPTER 01</span>
+        </div>
+        <h2 style="font-size:31px;font-weight:900;color:#2b1f14;margin:0 0 8px;letter-spacing:-0.02em;">말소기준권리로 안전 점검</h2>
+        <p style="font-size:15px;color:#73614e;margin:0;line-height:1.5;">기준 날짜 하나만 찾으면 어떤 권리가 사라지고 남는지 한눈에 보입니다.</p>
+      </div>
+
+      <div style="background:linear-gradient(135deg,#eef6f1,#e0efe6);border:1.5px solid #bdd9c7;border-radius:22px;padding:24px;display:flex;flex-direction:column;align-items:center;gap:14px;">
+        <svg width="270" height="165" viewBox="0 0 270 165" fill="none">
+          <line x1="24" y1="86" x2="246" y2="86" stroke="#6c8c79" stroke-width="4" stroke-linecap="round"/>
+          <polygon points="246,86 234,79 234,93" fill="#6c8c79"/>
+          <rect x="30" y="34" width="68" height="34" rx="8" fill="#ffe8e6" stroke="#c94a4a" stroke-width="2"/>
+          <text x="64" y="50" text-anchor="middle" font-size="10.5" font-weight="800" fill="#a82c2c">기준일 이전</text>
+          <text x="64" y="62" text-anchor="middle" font-size="9.5" font-weight="700" fill="#a82c2c">인수 주의!</text>
+          <circle cx="135" cy="86" r="14" fill="#d97724" stroke="#ffffff" stroke-width="3"/>
+          <rect x="94" y="108" width="82" height="32" rx="8" fill="#8c5a2b"/>
+          <text x="135" y="128" text-anchor="middle" font-size="11" font-weight="800" fill="#ffffff">말소기준권리</text>
+          <rect x="168" y="34" width="72" height="34" rx="8" fill="#dcf5e7" stroke="#2c7a4f" stroke-width="2"/>
+          <text x="204" y="50" text-anchor="middle" font-size="10.5" font-weight="800" fill="#1e5e3a">기준일 이후</text>
+          <text x="204" y="62" text-anchor="middle" font-size="9.5" font-weight="700" fill="#1e5e3a">모두 소멸 ✓</text>
+        </svg>
+        <div style="font-size:13.5px;font-weight:700;color:#235c3b;background:#ffffff;padding:6px 16px;border-radius:99px;border:1px solid #b8d6c3;">말소기준권리보다 늦은 권리는 낙찰 후 깨끗이 말소!</div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:14px;">
+        <div style="background:#ffffff;border:1.5px solid #d5e5db;border-radius:16px;padding:18px 20px;box-shadow:0 4px 12px rgba(30,60,40,0.04);">
+          <div style="font-size:17px;font-weight:800;color:#246942;margin-bottom:6px;">📅 기준 날짜 찾기</div>
+          <div style="font-size:15.5px;line-height:1.55;color:#2c3b32;">가장 빠른 근저당권·가압류·담보가등기가 권리 소멸의 기준점이 됩니다.</div>
+        </div>
+        <div style="background:#ffffff;border:1.5px solid #d5e5db;border-radius:16px;padding:18px 20px;box-shadow:0 4px 12px rgba(30,60,40,0.04);">
+          <div style="font-size:17px;font-weight:800;color:#246942;margin-bottom:6px;">🛡️ 임차인 보증금</div>
+          <div style="font-size:15.5px;line-height:1.55;color:#2c3b32;">기준일보다 늦은 전입신고 임차인은 낙찰자가 보증금을 떠안지 않는 소멸 원칙이 적용됩니다.</div>
+        </div>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;font-size:12.5px;color:#a89680;font-weight:700;">
+        <span>제1장 권리분석</span>
+        <span>- 2 -</span>
+      </div>
+    </div>`
+  },
+
+  // 4. 3쪽 · 경매의 입찰 ①
+  {
+    html: `<div style="height:100%;box-sizing:border-box;padding:44px 44px 38px;background:#f7fafe;font-family:'Pretendard','Noto Sans KR',sans-serif;color:#22303f;display:flex;flex-direction:column;justify-content:space-between;border-right:1px solid #dce7f2;">
+      <div>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+          <span style="background:#dcebfa;color:#1d588f;font-size:13.5px;font-weight:800;padding:6px 14px;border-radius:99px;">3쪽 · 경매의 입찰 ①</span>
+          <span style="font-size:13px;font-weight:700;color:#8aa2ba;">CHAPTER 02</span>
+        </div>
+        <h2 style="font-size:31px;font-weight:900;color:#182636;margin:0 0 8px;letter-spacing:-0.02em;">현장 방문으로 직접 확인</h2>
+        <p style="font-size:15px;color:#52677d;margin:0;line-height:1.5;">서류에 나오지 않는 집의 실제 상태와 동네 분위기를 발품으로 확인합니다.</p>
+      </div>
+
+      <div style="background:linear-gradient(135deg,#e8f2fc,#d9e9f9);border:1.5px solid #b9d5f0;border-radius:22px;padding:24px;display:flex;flex-direction:column;align-items:center;gap:14px;">
+        <svg width="260" height="170" viewBox="0 0 260 170" fill="none">
+          <rect x="34" y="64" width="110" height="76" rx="8" fill="#ffffff" stroke="#2c5d8f" stroke-width="3"/>
+          <path d="M24 68L89 24L154 68" fill="#6ea6db" stroke="#2c5d8f" stroke-width="3.5" stroke-linejoin="round"/>
+          <rect x="76" y="96" width="26" height="44" rx="4" fill="#ffd479" stroke="#2c5d8f" stroke-width="2.5"/>
+          <rect x="46" y="82" width="20" height="20" rx="3" fill="#dff0ff" stroke="#2c5d8f" stroke-width="2"/>
+          <rect x="112" y="82" width="20" height="20" rx="3" fill="#dff0ff" stroke="#2c5d8f" stroke-width="2"/>
+          <rect x="164" y="36" width="68" height="96" rx="10" fill="#ffffff" stroke="#2c5d8f" stroke-width="2.5"/>
+          <path d="M176 62L183 69L195 55" stroke="#2a8a57" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <line x1="202" y1="63" x2="220" y2="63" stroke="#7d9ab8" stroke-width="3" stroke-linecap="round"/>
+          <path d="M176 86L183 93L195 79" stroke="#2a8a57" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <line x1="202" y1="87" x2="220" y2="87" stroke="#7d9ab8" stroke-width="3" stroke-linecap="round"/>
+          <path d="M176 110L183 117L195 103" stroke="#2a8a57" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <line x1="202" y1="111" x2="220" y2="111" stroke="#7d9ab8" stroke-width="3" stroke-linecap="round"/>
+        </svg>
+        <div style="font-size:13.5px;font-weight:700;color:#1d588f;background:#ffffff;padding:6px 16px;border-radius:99px;border:1px solid #b9d5f0;">관리사무소·인근 공인중개사 방문은 필수 코스!</div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:14px;">
+        <div style="background:#ffffff;border:1.5px solid #cfe0f0;border-radius:16px;padding:18px 20px;box-shadow:0 4px 12px rgba(25,55,90,0.04);">
+          <div style="font-size:17px;font-weight:800;color:#1d588f;margin-bottom:6px;">🔍 집 상태 점검</div>
+          <div style="font-size:15.5px;line-height:1.55;color:#2b3b4c;">외벽 누수와 파손 여부, 우편함 상태, 공용 관리비 체납 내역을 확인합니다.</div>
+        </div>
+        <div style="background:#ffffff;border:1.5px solid #cfe0f0;border-radius:16px;padding:18px 20px;box-shadow:0 4px 12px rgba(25,55,90,0.04);">
+          <div style="font-size:17px;font-weight:800;color:#1d588f;margin-bottom:6px;">📊 주변 시세 조사</div>
+          <div style="font-size:15.5px;line-height:1.55;color:#2b3b4c;">인근 부동산 2~3곳을 방문해 실제 급매 거래 가격과 전월세 시세를 파악합니다.</div>
+        </div>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;font-size:12.5px;color:#8aa2ba;font-weight:700;">
+        <span>제2장 경매 입찰</span>
+        <span>- 3 -</span>
+      </div>
+    </div>`
+  },
+
+  // 5. 4쪽 · 경매의 입찰 ②
+  {
+    html: `<div style="height:100%;box-sizing:border-box;padding:44px 44px 38px;background:#f7fafe;font-family:'Pretendard','Noto Sans KR',sans-serif;color:#22303f;display:flex;flex-direction:column;justify-content:space-between;">
+      <div>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+          <span style="background:#dcebfa;color:#1d588f;font-size:13.5px;font-weight:800;padding:6px 14px;border-radius:99px;">4쪽 · 경매의 입찰 ②</span>
+          <span style="font-size:13px;font-weight:700;color:#8aa2ba;">CHAPTER 02</span>
+        </div>
+        <h2 style="font-size:31px;font-weight:900;color:#182636;margin:0 0 8px;letter-spacing:-0.02em;">입찰표 작성 및 법원 제출</h2>
+        <p style="font-size:15px;color:#52677d;margin:0;line-height:1.5;">입찰 당일에는 준비물을 빠짐없이 챙기고 숫자 자릿수를 두 번 확인합니다.</p>
+      </div>
+
+      <div style="background:linear-gradient(135deg,#f6efe4,#ede0cc);border:1.5px solid #dec8a8;border-radius:22px;padding:24px;display:flex;flex-direction:column;align-items:center;gap:14px;">
+        <svg width="260" height="170" viewBox="0 0 260 170" fill="none">
+          <g transform="rotate(-24 85 72)">
+            <rect x="52" y="42" width="66" height="34" rx="8" fill="#8c4a27" stroke="#592c14" stroke-width="3"/>
+            <rect x="46" y="40" width="12" height="38" rx="4" fill="#b3653b" stroke="#592c14" stroke-width="2.5"/>
+            <rect x="112" y="40" width="12" height="38" rx="4" fill="#b3653b" stroke="#592c14" stroke-width="2.5"/>
+            <rect x="80" y="76" width="11" height="62" rx="5" fill="#a65c34" stroke="#592c14" stroke-width="2.5"/>
+          </g>
+          <rect x="36" y="132" width="84" height="14" rx="6" fill="#783d1d"/>
+          <rect x="136" y="46" width="96" height="84" rx="10" fill="#fffdf8" stroke="#8c5a2b" stroke-width="2.5"/>
+          <path d="M136 52L184 88L232 52" stroke="#8c5a2b" stroke-width="2.5" fill="#f7e6c8"/>
+          <circle cx="184" cy="96" r="14" fill="#d94e4e"/>
+          <text x="184" y="100" text-anchor="middle" font-size="11" font-weight="900" fill="#ffffff">인감</text>
+        </svg>
+        <div style="font-size:13.5px;font-weight:700;color:#7a461c;background:#ffffff;padding:6px 16px;border-radius:99px;border:1px solid #dec8a8;">입찰 금액의 '0' 개수 실수만 없어도 절반은 성공!</div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:14px;">
+        <div style="background:#ffffff;border:1.5px solid #cfe0f0;border-radius:16px;padding:18px 20px;box-shadow:0 4px 12px rgba(25,55,90,0.04);">
+          <div style="font-size:17px;font-weight:800;color:#1d588f;margin-bottom:6px;">🎒 필수 준비물</div>
+          <div style="font-size:15.5px;line-height:1.55;color:#2b3b4c;">신분증, 도장, 최저매각가격의 10% 입찰보증금(수표 1장 권장)을 지참합니다.</div>
+        </div>
+        <div style="background:#ffffff;border:1.5px solid #cfe0f0;border-radius:16px;padding:18px 20px;box-shadow:0 4px 12px rgba(25,55,90,0.04);">
+          <div style="font-size:17px;font-weight:800;color:#1d588f;margin-bottom:6px;">📮 입찰봉투 투입</div>
+          <div style="font-size:15.5px;line-height:1.55;color:#2b3b4c;">입찰 금액의 0 개수를 다시 한번 확인한 뒤 도장을 찍어 입찰함에 제출합니다.</div>
+        </div>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;font-size:12.5px;color:#8aa2ba;font-weight:700;">
+        <span>제2장 경매 입찰</span>
+        <span>- 4 -</span>
+      </div>
+    </div>`
+  },
+
+  // 6. 5쪽 · 경매의 명도 ①
+  {
+    html: `<div style="height:100%;box-sizing:border-box;padding:44px 44px 38px;background:#fffaf6;font-family:'Pretendard','Noto Sans KR',sans-serif;color:#382922;display:flex;flex-direction:column;justify-content:space-between;border-right:1px solid #f0dfd5;">
+      <div>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+          <span style="background:#fbe5d8;color:#a3481d;font-size:13.5px;font-weight:800;padding:6px 14px;border-radius:99px;">5쪽 · 경매의 명도 ①</span>
+          <span style="font-size:13px;font-weight:700;color:#b89988;">CHAPTER 03</span>
+        </div>
+        <h2 style="font-size:31px;font-weight:900;color:#2e1f18;margin:0 0 8px;letter-spacing:-0.02em;">대화와 타협으로 협상 시작</h2>
+        <p style="font-size:15px;color:#755a4c;margin:0;line-height:1.5;">명도는 다툼이 아니라 서로의 입장을 이해하며 이사 일정을 맞추는 과정입니다.</p>
+      </div>
+
+      <div style="background:linear-gradient(135deg,#fceee6,#f7dfd2);border:1.5px solid #ebc5b0;border-radius:22px;padding:24px;display:flex;flex-direction:column;align-items:center;gap:14px;">
+        <svg width="260" height="170" viewBox="0 0 260 170" fill="none">
+          <circle cx="78" cy="64" r="22" fill="#ffd9be" stroke="#7a442a" stroke-width="2.5"/>
+          <path d="M50 132C50 108 62 96 78 96C94 96 106 108 106 132" fill="#5c8ab8" stroke="#3b5d80" stroke-width="2.5"/>
+          <circle cx="182" cy="64" r="22" fill="#ffd9be" stroke="#7a442a" stroke-width="2.5"/>
+          <path d="M154 132C154 108 166 96 182 96C198 96 210 108 210 132" fill="#e08858" stroke="#8f4a26" stroke-width="2.5"/>
+          <rect x="96" y="22" width="68" height="34" rx="14" fill="#ffffff" stroke="#c97449" stroke-width="2.5"/>
+          <path d="M122 56L130 66L138 56" fill="#ffffff" stroke="#c97449" stroke-width="2.5"/>
+          <text x="130" y="43" text-anchor="middle" font-size="12" font-weight="800" fill="#a3481d">원만 합의 🤝</text>
+          <rect x="104" y="124" width="52" height="10" rx="5" fill="#b87a56"/>
+        </svg>
+        <div style="font-size:13.5px;font-weight:700;color:#9c4319;background:#ffffff;padding:6px 16px;border-radius:99px;border:1px solid #ebc5b0;">부드러운 첫인사와 인도명령 신청을 함께 진행해요</div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:14px;">
+        <div style="background:#ffffff;border:1.5px solid #edd2c2;border-radius:16px;padding:18px 20px;box-shadow:0 4px 12px rgba(80,40,20,0.04);">
+          <div style="font-size:17px;font-weight:800;color:#a3481d;margin-bottom:6px;">👋 첫 인사 나누기</div>
+          <div style="font-size:15.5px;line-height:1.55;color:#423129;">낙찰 사실을 정중히 알리고 부담을 주지 않는 선에서 부드럽게 대화를 요청합니다.</div>
+        </div>
+        <div style="background:#ffffff;border:1.5px solid #edd2c2;border-radius:16px;padding:18px 20px;box-shadow:0 4px 12px rgba(80,40,20,0.04);">
+          <div style="font-size:17px;font-weight:800;color:#a3481d;margin-bottom:6px;">⚖️ 인도명령 신청</div>
+          <div style="font-size:15.5px;line-height:1.55;color:#423129;">협상이 길어지거나 결렬될 상황을 대비해 잔금 납부 후 법원 인도명령을 병행 신청합니다.</div>
+        </div>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;font-size:12.5px;color:#b89988;font-weight:700;">
+        <span>제3장 경매 명도</span>
+        <span>- 5 -</span>
+      </div>
+    </div>`
+  },
+
+  // 7. 6쪽 · 경매의 명도 ②
+  {
+    html: `<div style="height:100%;box-sizing:border-box;padding:44px 44px 38px;background:#fffaf6;font-family:'Pretendard','Noto Sans KR',sans-serif;color:#382922;display:flex;flex-direction:column;justify-content:space-between;">
+      <div>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+          <span style="background:#fbe5d8;color:#a3481d;font-size:13.5px;font-weight:800;padding:6px 14px;border-radius:99px;">6쪽 · 경매의 명도 ②</span>
+          <span style="font-size:13px;font-weight:700;color:#b89988;">CHAPTER 03</span>
+        </div>
+        <h2 style="font-size:31px;font-weight:900;color:#2e1f18;margin:0 0 8px;letter-spacing:-0.02em;">평화로운 이사와 집 인수</h2>
+        <p style="font-size:15px;color:#755a4c;margin:0;line-height:1.5;">이삿날 현장에서 짐 반출과 공과금 정산을 확인한 뒤 열쇠를 건네받습니다.</p>
+      </div>
+
+      <div style="background:linear-gradient(135deg,#fff4df,#fae6c3);border:1.5px solid #ead0a4;border-radius:22px;padding:24px;display:flex;flex-direction:column;align-items:center;gap:14px;">
+        <svg width="260" height="170" viewBox="0 0 260 170" fill="none">
+          <rect x="36" y="76" width="76" height="62" rx="6" fill="#d99b52" stroke="#85531d" stroke-width="2.5"/>
+          <line x1="36" y1="94" x2="112" y2="94" stroke="#85531d" stroke-width="2.5"/>
+          <rect x="70" y="76" width="12" height="28" fill="#f7dca8"/>
+          <rect x="54" y="34" width="54" height="42" rx="5" fill="#e8b36d" stroke="#85531d" stroke-width="2.5"/>
+          <circle cx="176" cy="68" r="24" fill="#ffd966" stroke="#a67214" stroke-width="3.5"/>
+          <circle cx="176" cy="68" r="9" fill="#fff4df" stroke="#a67214" stroke-width="2.5"/>
+          <rect x="171" y="92" width="10" height="46" rx="4" fill="#ffd966" stroke="#a67214" stroke-width="3"/>
+          <rect x="181" y="114" width="14" height="8" rx="2" fill="#ffd966" stroke="#a67214" stroke-width="2.5"/>
+          <rect x="181" y="128" width="14" height="8" rx="2" fill="#ffd966" stroke="#a67214" stroke-width="2.5"/>
+        </svg>
+        <div style="font-size:13.5px;font-weight:700;color:#85531d;background:#ffffff;padding:6px 16px;border-radius:99px;border:1px solid #ead0a4;">퇴거 완료 확인 후 명도확인서와 인감증명서 교부!</div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:14px;">
+        <div style="background:#ffffff;border:1.5px solid #edd2c2;border-radius:16px;padding:18px 20px;box-shadow:0 4px 12px rgba(80,40,20,0.04);">
+          <div style="font-size:17px;font-weight:800;color:#a3481d;margin-bottom:6px;">🚚 이사 날짜 조율</div>
+          <div style="font-size:15.5px;line-height:1.55;color:#423129;">상대방의 새집 입주 일정을 배려하며 현실적인 퇴거 날짜와 이사비를 합의합니다.</div>
+        </div>
+        <div style="background:#ffffff;border:1.5px solid #edd2c2;border-radius:16px;padding:18px 20px;box-shadow:0 4px 12px rgba(80,40,20,0.04);">
+          <div style="font-size:17px;font-weight:800;color:#a3481d;margin-bottom:6px;">🔑 열쇠와 공과금</div>
+          <div style="font-size:15.5px;line-height:1.55;color:#423129;">짐이 모두 빠진 것을 확인한 뒤 공과금·관리비 정산과 명도확인서 전달을 마무리합니다.</div>
+        </div>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;font-size:12.5px;color:#b89988;font-weight:700;">
+        <span>제3장 경매 명도</span>
+        <span>- 6 -</span>
+      </div>
+    </div>`
+  },
+
+  // 8. 7쪽 · 경매의 배당 ①
+  {
+    html: `<div style="height:100%;box-sizing:border-box;padding:44px 44px 38px;background:#f8f7fc;font-family:'Pretendard','Noto Sans KR',sans-serif;color:#262338;display:flex;flex-direction:column;justify-content:space-between;border-right:1px solid #e2dff0;">
+      <div>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+          <span style="background:#e5e0fa;color:#4c3899;font-size:13.5px;font-weight:800;padding:6px 14px;border-radius:99px;">7쪽 · 경매의 배당 ①</span>
+          <span style="font-size:13px;font-weight:700;color:#9690b0;">CHAPTER 04</span>
+        </div>
+        <h2 style="font-size:31px;font-weight:900;color:#1e1a2e;margin:0 0 8px;letter-spacing:-0.02em;">잔금 완납 후 배당기일 지정</h2>
+        <p style="font-size:15px;color:#5c5673;margin:0;line-height:1.5;">낙찰 잔금을 내면 법적으로 내 집이 되고, 법원은 채권자들에게 돈을 나눠줍니다.</p>
+      </div>
+
+      <div style="background:linear-gradient(135deg,#ece8fa,#dfd8f7);border:1.5px solid #c6bce8;border-radius:22px;padding:24px;display:flex;flex-direction:column;align-items:center;gap:14px;">
+        <svg width="260" height="170" viewBox="0 0 260 170" fill="none">
+          <rect x="42" y="24" width="112" height="122" rx="10" fill="#ffffff" stroke="#4c3899" stroke-width="3"/>
+          <rect x="58" y="40" width="80" height="18" rx="5" fill="#e5e0fa"/>
+          <text x="98" y="53" text-anchor="middle" font-size="11" font-weight="800" fill="#4c3899">소유권 이전 완료</text>
+          <line x1="58" y1="74" x2="136" y2="74" stroke="#c8c2de" stroke-width="3" stroke-linecap="round"/>
+          <line x1="58" y1="88" x2="124" y2="88" stroke="#c8c2de" stroke-width="3" stroke-linecap="round"/>
+          <circle cx="116" cy="118" r="16" fill="#52a874"/>
+          <path d="M109 118L114 123L124 113" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="192" cy="86" r="34" fill="#fff3c4" stroke="#c78b18" stroke-width="3"/>
+          <text x="192" y="83" text-anchor="middle" font-size="11" font-weight="800" fill="#8a5c08">배당기일</text>
+          <text x="192" y="99" text-anchor="middle" font-size="12" font-weight="900" fill="#8a5c08">통지 📬</text>
+        </svg>
+        <div style="font-size:13.5px;font-weight:700;color:#4c3899;background:#ffffff;padding:6px 16px;border-radius:99px;border:1px solid #c6bce8;">잔금 납부 순간 등기 전이라도 소유권을 즉시 취득해요</div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:14px;">
+        <div style="background:#ffffff;border:1.5px solid #dad4ed;border-radius:16px;padding:18px 20px;box-shadow:0 4px 12px rgba(45,35,85,0.04);">
+          <div style="font-size:17px;font-weight:800;color:#4c3899;margin-bottom:6px;">🏛️ 소유권 취득</div>
+          <div style="font-size:15.5px;line-height:1.55;color:#312d42;">낙찰 잔금을 법원에 완납하는 즉시 내 이름으로 소유권이 이전됩니다.</div>
+        </div>
+        <div style="background:#ffffff;border:1.5px solid #dad4ed;border-radius:16px;padding:18px 20px;box-shadow:0 4px 12px rgba(45,35,85,0.04);">
+          <div style="font-size:17px;font-weight:800;color:#4c3899;margin-bottom:6px;">📄 명도확인서 제출</div>
+          <div style="font-size:15.5px;line-height:1.55;color:#312d42;">임차인이 법원에서 배당금을 수령할 때는 낙찰자의 명도확인서가 반드시 필요합니다.</div>
+        </div>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;font-size:12.5px;color:#9690b0;font-weight:700;">
+        <span>제4장 경매 배당</span>
+        <span>- 7 -</span>
+      </div>
+    </div>`
+  },
+
+  // 9. 8쪽 · 경매의 배당 ②
+  {
+    html: `<div style="height:100%;box-sizing:border-box;padding:44px 44px 38px;background:#f8f7fc;font-family:'Pretendard','Noto Sans KR',sans-serif;color:#262338;display:flex;flex-direction:column;justify-content:space-between;">
+      <div>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+          <span style="background:#e5e0fa;color:#4c3899;font-size:13.5px;font-weight:800;padding:6px 14px;border-radius:99px;">8쪽 · 경매의 배당 ②</span>
+          <span style="font-size:13px;font-weight:700;color:#9690b0;">CHAPTER 04</span>
+        </div>
+        <h2 style="font-size:31px;font-weight:900;color:#1e1a2e;margin:0 0 8px;letter-spacing:-0.02em;">법적 순위대로 배당금 지급</h2>
+        <p style="font-size:15px;color:#5c5673;margin:0;line-height:1.5;">법원이 정해진 법적 순서에 따라 낙찰 대금을 채권자들에게 배분합니다.</p>
+      </div>
+
+      <div style="background:#ffffff;border:1.5px solid #cfc7eb;border-radius:20px;padding:18px 20px;display:flex;flex-direction:column;gap:10px;box-shadow:0 6px 16px rgba(55,40,105,0.05);">
+        <div style="display:flex;align-items:center;justify-content:space-between;background:#f3efff;padding:12px 16px;border-radius:12px;border-left:5px solid #593cc2;">
+          <span style="font-size:15.5px;font-weight:800;color:#3f2796;">1순위 · 최우선변제</span>
+          <span style="font-size:15px;font-weight:700;color:#4d4566;">소액임차인 (일정액)</span>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;background:#f6f4fc;padding:12px 16px;border-radius:12px;border-left:5px solid #755cd6;">
+          <span style="font-size:15.5px;font-weight:800;color:#4a359e;">2순위 · 당해세·세금</span>
+          <span style="font-size:15px;font-weight:700;color:#4d4566;">국세 · 지방세</span>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;background:#f9f8fd;padding:12px 16px;border-radius:12px;border-left:5px solid #9682e3;">
+          <span style="font-size:15.5px;font-weight:800;color:#5541a6;">3순위 · 담보권자</span>
+          <span style="font-size:15px;font-weight:700;color:#4d4566;">근저당 · 전세권 (접수순)</span>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;background:#fbfafe;padding:12px 16px;border-radius:12px;border-left:5px solid #b8abea;">
+          <span style="font-size:15.5px;font-weight:800;color:#6250ad;">4순위 · 일반채권</span>
+          <span style="font-size:15px;font-weight:700;color:#4d4566;">가압류 등 (안분배당)</span>
+        </div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        <div style="background:#ffffff;border:1.5px solid #dad4ed;border-radius:16px;padding:15px 18px;">
+          <div style="font-size:16px;font-weight:800;color:#4c3899;margin-bottom:4px;">📋 배당표 작성</div>
+          <div style="font-size:15px;line-height:1.5;color:#312d42;">법원이 낙찰 대금을 나눌 배당표를 작성하고 배당 기일을 통지합니다.</div>
+        </div>
+        <div style="background:#ffffff;border:1.5px solid #dad4ed;border-radius:16px;padding:15px 18px;">
+          <div style="font-size:16px;font-weight:800;color:#4c3899;margin-bottom:4px;">✨ 말소등기 촉탁</div>
+          <div style="font-size:15px;line-height:1.5;color:#312d42;">배당이 완료되면 법원 촉탁으로 기존 빚과 압류 기록이 깨끗이 삭제됩니다.</div>
+        </div>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;font-size:12.5px;color:#9690b0;font-weight:700;">
+        <span>제4장 경매 배당</span>
+        <span>- 8 -</span>
+      </div>
+    </div>`
+  },
+
+  // 10. 9쪽 · 경매의 주의할 점 ①
+  {
+    html: `<div style="height:100%;box-sizing:border-box;padding:44px 44px 38px;background:#fff9f8;font-family:'Pretendard','Noto Sans KR',sans-serif;color:#382222;display:flex;flex-direction:column;justify-content:space-between;border-right:1px solid #f2dcdc;">
+      <div>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+          <span style="background:#fde2e2;color:#b32d2d;font-size:13.5px;font-weight:800;padding:6px 14px;border-radius:99px;">9쪽 · 경매의 주의할 점 ①</span>
+          <span style="font-size:13px;font-weight:700;color:#ba8f8f;">CHAPTER 05</span>
+        </div>
+        <h2 style="font-size:31px;font-weight:900;color:#2e1717;margin:0 0 8px;letter-spacing:-0.02em;">인수되는 특수 권리 조심</h2>
+        <p style="font-size:15px;color:#734c4c;margin:0;line-height:1.5;">낙찰 후에도 사라지지 않고 내가 떠안아야 하는 권리를 반드시 걸러냅니다.</p>
+      </div>
+
+      <div style="background:linear-gradient(135deg,#fdecec,#fad9d9);border:1.5px solid #edb4b4;border-radius:20px;padding:18px 22px;display:flex;align-items:center;gap:18px;">
+        <svg width="76" height="76" viewBox="0 0 80 80" fill="none" style="flex-shrink:0;">
+          <path d="M40 10L72 66H8L40 10Z" fill="#ffd447" stroke="#b32d2d" stroke-width="4" stroke-linejoin="round"/>
+          <line x1="40" y1="30" x2="40" y2="48" stroke="#b32d2d" stroke-width="5" stroke-linecap="round"/>
+          <circle cx="40" cy="57" r="3" fill="#b32d2d"/>
+        </svg>
+        <div>
+          <div style="font-size:16px;font-weight:900;color:#9e2222;margin-bottom:4px;">입찰 전 최종 필수 체크 서류</div>
+          <div style="font-size:14.5px;line-height:1.5;color:#5e2b2b;">법원 경매정보 사이트의 <strong>매각물건명세서</strong> '비고란'에 적힌 인수 권리를 꼭 확인하세요!</div>
+        </div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        <div style="background:#ffffff;border:1.5px solid #efd0d0;border-radius:15px;padding:15px 18px;">
+          <div style="font-size:16.5px;font-weight:800;color:#b32d2d;margin-bottom:4px;">📑 매각물건명세서 열람</div>
+          <div style="font-size:15px;line-height:1.5;color:#422929;">법원 공식 서류로 매수인에게 인수되는 권리가 있는지 최종 확인합니다.</div>
+        </div>
+        <div style="background:#ffffff;border:1.5px solid #efd0d0;border-radius:15px;padding:15px 18px;">
+          <div style="font-size:16.5px;font-weight:800;color:#b32d2d;margin-bottom:4px;">🚧 유치권 · 법정지상권</div>
+          <div style="font-size:15px;line-height:1.5;color:#422929;">공사대금 유치권이나 토지·건물 소유자가 다른 법정지상권 등 추가 비용을 경계합니다.</div>
+        </div>
+        <div style="background:#ffffff;border:1.5px solid #efd0d0;border-radius:15px;padding:15px 18px;">
+          <div style="font-size:16.5px;font-weight:800;color:#b32d2d;margin-bottom:4px;">⚠️ 선순위 임차인</div>
+          <div style="font-size:15px;line-height:1.5;color:#422929;">말소기준권리보다 앞선 임차인이 배당받지 못한 보증금은 낙찰자가 전액 부담합니다.</div>
+        </div>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;font-size:12.5px;color:#ba8f8f;font-weight:700;">
+        <span>제5장 주의할 점</span>
+        <span>- 9 -</span>
+      </div>
+    </div>`
+  },
+
+  // 11. 10쪽 · 경매의 주의할 점 ②
+  {
+    html: `<div style="height:100%;box-sizing:border-box;padding:44px 44px 38px;background:#fff9f8;font-family:'Pretendard','Noto Sans KR',sans-serif;color:#382222;display:flex;flex-direction:column;justify-content:space-between;">
+      <div>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+          <span style="background:#fde2e2;color:#b32d2d;font-size:13.5px;font-weight:800;padding:6px 14px;border-radius:99px;">10쪽 · 경매의 주의할 점 ②</span>
+          <span style="font-size:13px;font-weight:700;color:#ba8f8f;">CHAPTER 05</span>
+        </div>
+        <h2 style="font-size:31px;font-weight:900;color:#2e1717;margin:0 0 8px;letter-spacing:-0.02em;">확실한 조사와 안전 마진</h2>
+        <p style="font-size:15px;color:#734c4c;margin:0;line-height:1.5;">감정에 휩쓸리지 않는 냉정한 계산이 안전한 낙찰을 만듭니다.</p>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        <div style="background:#ffffff;border:1.5px solid #efd0d0;border-radius:15px;padding:15px 18px;">
+          <div style="font-size:16.5px;font-weight:800;color:#b32d2d;margin-bottom:4px;">🧮 보수적 입찰가 산정</div>
+          <div style="font-size:15px;line-height:1.5;color:#422929;">수리비·취득세·명도비 등 모든 부대비용을 포함한 내 상한선을 철저히 준수합니다.</div>
+        </div>
+        <div style="background:#ffffff;border:1.5px solid #efd0d0;border-radius:15px;padding:15px 18px;">
+          <div style="font-size:16.5px;font-weight:800;color:#b32d2d;margin-bottom:4px;">🛑 무리한 추격 입찰 금지</div>
+          <div style="font-size:15px;line-height:1.5;color:#422929;">정해진 수익률 기준을 넘으면 미련 없이 과감히 포기하고 다음 물건을 찾습니다.</div>
+        </div>
+        <div style="background:#ffffff;border:1.5px solid #efd0d0;border-radius:15px;padding:15px 18px;">
+          <div style="font-size:16.5px;font-weight:800;color:#b32d2d;margin-bottom:4px;">💸 보증금 몰수 주의</div>
+          <div style="font-size:15px;line-height:1.5;color:#422929;">낙찰 후 단순 변심이나 잔금 미납으로 포기하면 입찰보증금 10%가 몰수됩니다.</div>
+        </div>
+        <div style="background:linear-gradient(135deg,#fff3d6,#ffe5ad);border:1.5px solid #e6be6a;border-radius:15px;padding:15px 18px;">
+          <div style="font-size:16.5px;font-weight:900;color:#7a4e08;margin-bottom:4px;">🧭 성공의 지름길</div>
+          <div style="font-size:15px;line-height:1.5;color:#4f3407;font-weight:600;">철저한 권리분석과 현장 발품이 초보자를 지키는 최고의 무기입니다!</div>
+        </div>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;font-size:12.5px;color:#ba8f8f;font-weight:700;">
+        <span>제5장 주의할 점</span>
+        <span>- 10 -</span>
+      </div>
+    </div>`
+  },
+
+  // 12. 완독 페이지 (Ending Page)
+  {
+    html: `<div style="height:100%;box-sizing:border-box;padding:52px 44px;background:linear-gradient(160deg,#f5e8d3 0%,#fdf6eb 55%,#efe1ca 100%);font-family:'Pretendard','Noto Sans KR',sans-serif;color:#35291e;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:22px;position:relative;overflow:hidden;">
+      <div style="position:absolute;top:-50px;left:-50px;width:200px;height:200px;border-radius:50%;background:rgba(217,155,78,0.12);"></div>
+      <div style="position:absolute;bottom:-60px;right:-40px;width:220px;height:220px;border-radius:50%;background:rgba(140,90,43,0.1);"></div>
+
+      <div style="width:96px;height:96px;border-radius:50%;background:#ffffff;border:3px solid #d99b4e;display:flex;align-items:center;justify-content:center;box-shadow:0 10px 24px rgba(140,90,43,0.16);z-index:1;">
+        <span style="font-size:46px;">🏡</span>
+      </div>
+
+      <div style="z-index:1;">
+        <div style="font-size:14px;font-weight:800;color:#9e5b1e;letter-spacing:0.08em;margin-bottom:8px;">COURSE COMPLETED</div>
+        <h2 style="font-size:33px;font-weight:900;color:#2b1f14;margin:0 0 12px;line-height:1.3;">초보자 부동산 경매<br>그림책 완독</h2>
+        <p style="font-size:16.5px;line-height:1.65;color:#5e4c3b;margin:0;font-weight:500;">꼼꼼한 분석과 현장 확인으로<br>안전한 내 집 마련을 응원합니다</p>
+      </div>
+
+      <div style="background:#ffffff;border:1.5px solid #dec6a4;border-radius:16px;padding:16px 22px;font-size:14.5px;font-weight:800;color:#7d4d1f;box-shadow:0 6px 16px rgba(74,50,25,0.06);z-index:1;">
+        권리분석 · 입찰 · 명도 · 배당 · 주의사항<br>핵심 10페이지 요약 완료
+      </div>
+
+      <div style="background:rgba(140,90,43,0.1);border-radius:99px;padding:9px 18px;font-size:13.5px;font-weight:700;color:#7a4d22;z-index:1;">
+        🎵 책장을 모두 넘겨 배경음악이 종료되었습니다.
+      </div>
+    </div>`
+  }
+];
+
+// 추가 기능 자리: 책이 준비되면 실행돼요.
+// 쓸 수 있는 것: BOOKAPI.goNext(), BOOKAPI.goPrev(), BOOKAPI.goTo(쪽), BOOKAPI.total,
+//               window.onPageChange = (지금쪽) => { ... }
+function extras(){
+  let audioCtx = null;
+  let masterGain = null;
+  let seqTimer = null;
+  let isPlaying = false;
+  let userMuted = false;
+  let stepIdx = 0;
+  let hasStartedReading = false;
+
+  // 따뜻한 로파이 일렉트릭 피아노 코드 진행 (Fmaj7 -> Em7 -> Dm7 -> Cmaj7)
+  const chords = [
+    [174.61, 220.00, 261.63, 329.63],
+    [164.81, 196.00, 246.94, 293.66],
+    [146.83, 174.61, 220.00, 261.63],
+    [130.81, 196.00, 246.94, 329.63]
+  ];
+
+  // 서정적이고 차분한 멜로디 노트 (Hz, 0은 쉼표)
+  const melody = [
+    523.25, 0, 440.00, 392.00, 329.63, 0, 392.00, 440.00,
+    493.88, 0, 392.00, 329.63, 293.66, 0, 329.63, 392.00,
+    440.00, 0, 349.23, 293.66, 261.63, 0, 293.66, 349.23,
+    392.00, 0, 329.63, 261.63, 246.94, 0, 261.63, 329.63
+  ];
+
+  // 우측 상단 플로팅 배경음악 켜기/끄기 버튼 생성
+  const soundBtn = document.createElement('button');
+  soundBtn.type = 'button';
+  soundBtn.id = 'floating-bgm-toggle';
+  soundBtn.style.cssText = [
+    'position:fixed',
+    'top:20px',
+    'right:24px',
+    'z-index:250',
+    'background:#ffffff',
+    'border:1px solid rgba(20,24,36,0.10)',
+    'color:#4a5160',
+    'font-family:inherit',
+    'font-size:12.5px',
+    'font-weight:700',
+    'padding:8px 15px',
+    'border-radius:99px',
+    'cursor:pointer',
+    'box-shadow:0 3px 10px rgba(20,24,36,0.10)',
+    'display:flex',
+    'align-items:center',
+    'gap:6px',
+    'transition:all 0.15s ease'
+  ].join(';');
+  soundBtn.textContent = '🔇 책장을 넘기면 음악 시작';
+  document.body.appendChild(soundBtn);
+
+  function updateSoundBtn(stateText, active){
+    soundBtn.textContent = stateText;
+    soundBtn.style.color = active ? '#1c2230' : '#6b7280';
+    soundBtn.style.borderColor = active ? '#b8c0d0' : 'rgba(20,24,36,0.10)';
+  }
+
+  function ensureAudio(){
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      audioCtx = new AC();
+      masterGain = audioCtx.createGain();
+      masterGain.gain.setValueAtTime(0.0001, audioCtx.currentTime);
+      masterGain.connect(audioCtx.destination);
+    }
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+    return audioCtx;
+  }
+
+  // 부드러운 책장 넘김 종이 소리
+  function playPaperTurnSound(){
+    if (userMuted) return;
+    const ctx = ensureAudio();
+    if (!ctx || !masterGain) return;
+    try {
+      const now = ctx.currentTime;
+      const len = Math.floor(ctx.sampleRate * 0.2);
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const ch = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        const env = Math.sin((i / len) * Math.PI);
+        ch[i] = (Math.random() * 2 - 1) * env * 0.16;
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(1050, now);
+      filter.frequency.exponentialRampToValueAtTime(2300, now + 0.18);
+      filter.Q.value = 1.3;
+
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.22, now + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+
+      src.connect(filter);
+      filter.connect(g);
+      g.connect(masterGain);
+      src.start(now);
+    } catch (e) {}
+  }
+
+  // 따뜻한 일렉트릭 피아노 톤
+  function playElectricPiano(freq, duration, peak){
+    if (!audioCtx || !masterGain || !freq || userMuted) return;
+    try {
+      const now = audioCtx.currentTime;
+      const oscMain = audioCtx.createOscillator();
+      const oscWarm = audioCtx.createOscillator();
+      const filter = audioCtx.createBiquadFilter();
+      const gain = audioCtx.createGain();
+      const warmGain = audioCtx.createGain();
+
+      oscMain.type = 'sine';
+      oscMain.frequency.setValueAtTime(freq, now);
+
+      oscWarm.type = 'triangle';
+      oscWarm.frequency.setValueAtTime(freq * 0.5, now);
+
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1300, now);
+      filter.frequency.exponentialRampToValueAtTime(480, now + duration);
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(peak, now + 0.05);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+      warmGain.gain.setValueAtTime(0.0001, now);
+      warmGain.gain.linearRampToValueAtTime(peak * 0.32, now + 0.07);
+      warmGain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+      oscMain.connect(filter);
+      oscWarm.connect(warmGain);
+      warmGain.connect(filter);
+      filter.connect(gain);
+      gain.connect(masterGain);
+
+      oscMain.start(now);
+      oscWarm.start(now);
+      oscMain.stop(now + duration + 0.05);
+      oscWarm.stop(now + duration + 0.05);
+    } catch (e) {}
+  }
+
+  // 은은한 로파이 어쿠스틱 펄스 (부드러운 로우 킥 & 브러시 터치)
+  function playLoFiPulse(step){
+    if (!audioCtx || !masterGain || userMuted) return;
+    try {
+      const now = audioCtx.currentTime;
+      const beat = step % 4;
+      if (beat === 0) {
+        const kick = audioCtx.createOscillator();
+        const kGain = audioCtx.createGain();
+        kick.type = 'sine';
+        kick.frequency.setValueAtTime(92, now);
+        kick.frequency.exponentialRampToValueAtTime(42, now + 0.14);
+        kGain.gain.setValueAtTime(0.0001, now);
+        kGain.gain.linearRampToValueAtTime(0.05, now + 0.015);
+        kGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+        kick.connect(kGain);
+        kGain.connect(masterGain);
+        kick.start(now);
+        kick.stop(now + 0.18);
+      } else if (beat === 2) {
+        const len = Math.floor(audioCtx.sampleRate * 0.045);
+        const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+        const ch = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) {
+          ch[i] = (Math.random() * 2 - 1) * (1 - i / len);
+        }
+        const noise = audioCtx.createBufferSource();
+        noise.buffer = buf;
+        const hp = audioCtx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.setValueAtTime(4200, now);
+        const nGain = audioCtx.createGain();
+        nGain.gain.setValueAtTime(0.014, now);
+        nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.045);
+        noise.connect(hp);
+        hp.connect(nGain);
+        nGain.connect(masterGain);
+        noise.start(now);
+      }
+    } catch (e) {}
+  }
+
+  function tickSequencer(){
+    if (!isPlaying || userMuted) return;
+    const chordIdx = Math.floor(stepIdx / 8) % chords.length;
+    const localStep = stepIdx % 8;
+
+    if (localStep === 0) {
+      chords[chordIdx].forEach((freq, i) => {
+        playElectricPiano(freq, 3.5, i === 0 ? 0.062 : 0.042);
+      });
+    }
+
+    const note = melody[stepIdx % melody.length];
+    if (note > 0) {
+      playElectricPiano(note, 0.88, 0.052);
+    }
+
+    playLoFiPulse(stepIdx);
+    stepIdx++;
+  }
+
+  function startMusic(){
+    if (userMuted) return;
+    const ctx = ensureAudio();
+    if (!ctx || !masterGain) return;
+
+    const now = ctx.currentTime;
+    masterGain.gain.cancelScheduledValues(now);
+    masterGain.gain.setValueAtTime(Math.max(0.0001, masterGain.gain.value), now);
+    masterGain.gain.linearRampToValueAtTime(0.85, now + 0.65);
+
+    if (!isPlaying) {
+      isPlaying = true;
+      tickSequencer();
+      clearInterval(seqTimer);
+      seqTimer = setInterval(tickSequencer, 450);
+    }
+    updateSoundBtn('🔊 배경음악 재생 중', true);
+  }
+
+  function stopMusic(endedAtLastPage){
+    isPlaying = false;
+    clearInterval(seqTimer);
+    seqTimer = null;
+    if (audioCtx && masterGain) {
+      const now = audioCtx.currentTime;
+      masterGain.gain.cancelScheduledValues(now);
+      masterGain.gain.setValueAtTime(Math.max(0.0001, masterGain.gain.value), now);
+      masterGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.75);
+    }
+    if (userMuted) {
+      updateSoundBtn('🔇 배경음악 꺼짐', false);
+    } else if (endedAtLastPage) {
+      updateSoundBtn('🎵 완독 완료 (음악 종료)', false);
+    } else {
+      updateSoundBtn('🔇 배경음악 대기 중', false);
+    }
+  }
+
+  soundBtn.addEventListener('click', () => {
+    if (userMuted || !isPlaying) {
+      userMuted = false;
+      hasStartedReading = true;
+      startMusic();
+    } else {
+      userMuted = true;
+      stopMusic(false);
+    }
+  });
+
+  // 첫 페이지 넘김 상호작용 시 브라우저 오디오 컨텍스트를 즉시 깨우고 음악 시작
+  function handleFirstInteraction(){
+    if (userMuted) return;
+    ensureAudio();
+  }
+  ['btn-next', 'zone-next', 'btn-prev', 'zone-prev'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('click', handleFirstInteraction);
+  });
+  window.addEventListener('keydown', e => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') handleFirstInteraction();
+  });
+
+  // 페이지 전환 시 호출: 마지막 펼침면(11~12쪽) 도달 시 부드럽게 페이드아웃 종료, 이전 페이지로 돌아가면 재개
+  window.onPageChange = (currentPage) => {
+    const total = window.BOOKAPI && typeof window.BOOKAPI.total === 'number' ? window.BOOKAPI.total : 12;
+
+    if (currentPage > 1) {
+      hasStartedReading = true;
+    }
+
+    // 마지막 펼침면(currentPage >= total - 1, 즉 11~12쪽)에 도달하면 배경음악 종료
+    if (currentPage >= total - 1) {
+      if (!userMuted) playPaperTurnSound();
+      stopMusic(true);
+      return;
+    }
+
+    if (hasStartedReading && !userMuted) {
+      playPaperTurnSound();
+      startMusic();
+    }
+  };
+}
+// 🔒 ===== 여기부터는 바꾸지 마세요 (우리 플립북 기본 틀) =====
+
+let PAGES = [];
+const $id = id => document.getElementById(id);
+document.title = BOOK.title;
+$id('hdr-sub').textContent = BOOK.sub;
+$id('hdr-title').textContent = BOOK.title;
+if (BOOK.back) { const b = $id('back-link'); b.href = BOOK.back; b.textContent = '← ' + BOOK.backLabel; b.style.display = 'flex'; }
+
+const SAMPLE = [
+  {html:'<div style="height:100%;background:linear-gradient(160deg,#fdf6ec,#f3e6d3);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;font-family:Pretendard,\'Noto Sans KR\',sans-serif;color:#3a2f25"><div style="font-size:120px">🐱</div><div style="font-size:44px;font-weight:800">고양이 반장의 하루</div><div style="font-size:20px;color:#8a7560">예시 그림책</div></div>'},
+  {html:'<div style="height:100%;padding:60px 54px;background:#fffaf2;font-family:Pretendard,\'Noto Sans KR\',sans-serif;color:#3a2f25"><div style="font-size:150px;text-align:center;margin:40px 0 50px">🌅</div><div style="font-size:28px;line-height:1.75">아침 해가 골목을 비추면<br>고양이 반장은 제일 먼저<br>순찰을 나서요.</div></div>'},
+  {html:'<div style="height:100%;padding:60px 54px;background:#f4f8ff;font-family:Pretendard,\'Noto Sans KR\',sans-serif;color:#25303a"><div style="font-size:150px;text-align:center;margin:40px 0 50px">🧺</div><div style="font-size:28px;line-height:1.75">시장 할머니의 바구니가<br>기우뚱! 반장이 꼬리로<br>살짝 받쳐 드렸어요.</div></div>'},
+  {html:'<div style="height:100%;padding:60px 54px;background:#eef6f1;font-family:Pretendard,\'Noto Sans KR\',sans-serif;color:#24352c"><div style="font-size:150px;text-align:center;margin:40px 0 50px">☔</div><div style="font-size:28px;line-height:1.75">비가 오는 오후에는<br>처마 밑에서 아이들과<br>빗소리를 들었지요.</div></div>'},
+  {html:'<div style="height:100%;padding:60px 54px;background:#1f2540;font-family:Pretendard,\'Noto Sans KR\',sans-serif;color:#f3eee4"><div style="font-size:150px;text-align:center;margin:40px 0 50px">🌙</div><div style="font-size:28px;line-height:1.75">별이 뜨면 반장은<br>지붕 위에서 골목을<br>한 번 더 둘러봐요.</div></div>'},
+  {html:'<div style="height:100%;background:linear-gradient(160deg,#f3e6d3,#fdf6ec);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;font-family:Pretendard,\'Noto Sans KR\',sans-serif;color:#3a2f25"><div style="font-size:30px;font-weight:800">끝</div><div style="font-size:18px;color:#8a7560">우리 플립북 기본 틀 예시</div></div>'}
+];
+
+function setProg(msg){ $id('start-prog').textContent = msg || ''; }
+function loadScript(src){ return new Promise((ok, bad) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = bad; document.head.appendChild(s); }); }
+async function pdfToPages(buf){
+  if (!window.pdfjsLib) {
+    await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  }
+  const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+  const list = [];
+  for (let i = 1; i <= pdf.numPages; i++) {
+    setProg(`책을 펼치는 중… ${i} / ${pdf.numPages}쪽`);
+    const page = await pdf.getPage(i);
+    const vp = page.getViewport({ scale: 1.8 });
+    const c = document.createElement('canvas');
+    c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+    const ctx = c.getContext('2d'); ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, c.width, c.height);
+    await page.render({ canvasContext: ctx, viewport: vp }).promise;
+    list.push({ src: c.toDataURL('image/jpeg', 0.8), w: c.width, h: c.height });
+  }
+  return list;
+}
+function loadImage(url){ return new Promise((ok, bad) => { const im = new Image(); im.onload = () => ok(im); im.onerror = bad; im.src = url; }); }
+async function photosToPages(urls){
+  const W = 1000, H = 1414, pad = 56, list = [];
+  for (let i = 0; i < urls.length; i++) {
+    setProg(`사진을 책에 붙이는 중… ${i + 1} / ${urls.length}장`);
+    const im = await loadImage(urls[i]);
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const ctx = c.getContext('2d'); ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
+    const k = Math.min((W - pad * 2) / im.naturalWidth, (H - pad * 2) / im.naturalHeight);
+    const w = im.naturalWidth * k, h = im.naturalHeight * k;
+    ctx.drawImage(im, (W - w) / 2, (H - h) / 2, w, h);
+    list.push({ src: c.toDataURL('image/jpeg', 0.82), w: W, h: H });
+  }
+  return list;
+}
+function showPanel(){ $id('start-panel').classList.remove('book-hidden'); }
+async function openPdfFile(file){
+  try { setProg('PDF를 여는 중…'); PAGES = await pdfToPages(await file.arrayBuffer()); startBook(); }
+  catch (e) { setProg('PDF를 열지 못했어요. 다른 파일로 해 보세요.'); }
+}
+async function openPhotoFiles(files){
+  const imgs = [...files].filter(f => f.type.startsWith('image/'));
+  if (!imgs.length) return;
+  try { PAGES = await photosToPages(imgs.map(f => URL.createObjectURL(f))); startBook(); }
+  catch (e) { setProg('사진을 불러오지 못했어요.'); }
+}
+$id('pick-pdf').addEventListener('click', () => $id('file-pdf').click());
+$id('pick-photos').addEventListener('click', () => $id('file-photos').click());
+$id('pick-sample').addEventListener('click', () => { PAGES = SAMPLE.map(p => ({ html: p.html, w: BOOK.pageW, h: BOOK.pageH })); startBook(); });
+$id('file-pdf').addEventListener('change', e => { if (e.target.files[0]) openPdfFile(e.target.files[0]); });
+$id('file-photos').addEventListener('change', e => openPhotoFiles(e.target.files));
+const panelEl = $id('start-panel');
+panelEl.addEventListener('dragover', e => { e.preventDefault(); panelEl.classList.add('drag'); });
+panelEl.addEventListener('dragleave', () => panelEl.classList.remove('drag'));
+panelEl.addEventListener('drop', e => {
+  e.preventDefault(); panelEl.classList.remove('drag');
+  const fs = [...e.dataTransfer.files];
+  const pdf = fs.find(f => f.type === 'application/pdf');
+  if (pdf) openPdfFile(pdf); else openPhotoFiles(fs);
+});
+
+async function boot(){
+  if (PAGES_HTML.length) { PAGES = PAGES_HTML.map(p => ({ html: p.html, w: BOOK.pageW, h: BOOK.pageH })); return startBook(); }
+  if (location.protocol.startsWith('http')) {
+    if (BOOK.photos.length) { try { PAGES = await photosToPages(BOOK.photos); return startBook(); } catch (e) {} }
+    if (BOOK.pdf) {
+      try { const r = await fetch(BOOK.pdf); if (r.ok) { setProg('PDF를 여는 중…'); showPanel(); PAGES = await pdfToPages(await r.arrayBuffer()); return startBook(); } } catch (e) {}
+    }
+  }
+  setProg(''); showPanel();
+}
+
+function startBook(){
+  ['start-panel'].forEach(id => $id(id).classList.add('book-hidden'));
+  ['zoom-viewport', 'controls', 'hint'].forEach(id => $id(id).classList.remove('book-hidden'));
+const TOTAL = PAGES.length;
+const AR_SINGLE = PAGES[0].w / PAGES[0].h;
+const AR_SPREAD = AR_SINGLE * 2;
+function pageSrc(n){ return PAGES[n-1].src; }
+
+const viewport = document.getElementById('zoom-viewport');
+const stageEl = document.getElementById('stage');
+const slotCover = document.getElementById('slot-cover');
+const slotLeft = document.getElementById('slot-left');
+const slotRight = document.getElementById('slot-right');
+const leaf = document.getElementById('flip-leaf');
+const leafFront = document.getElementById('leaf-front');
+const leafBack = document.getElementById('leaf-back');
+const shadeEl = document.getElementById('flip-shade');
+const spineEl = document.getElementById('spine-shadow');
+const pageCountEl = document.getElementById('page-count');
+const btnPrev = document.getElementById('btn-prev');
+const btnNext = document.getElementById('btn-next');
+
+let mode='cover', leftNum=0, rightNum=0, flipping=false;
+
+function updateUI(){
+  if(mode==='cover'){
+    slotCover.style.display='block';
+    slotLeft.style.display='none';
+    slotRight.style.display='none';
+    paint(slotCover,1);
+    viewport.style.setProperty('--ar', AR_SINGLE);
+    pageCountEl.textContent = `표지 1 / ${TOTAL}`;
+    spineEl.classList.remove('on');
+    btnPrev.disabled=true;
+    btnNext.disabled = TOTAL<2;
+  } else {
+    slotCover.style.display='none';
+    slotLeft.style.display='block';
+    slotRight.style.display='block';
+    paint(slotLeft,leftNum);
+    if(rightNum<=TOTAL){
+      slotRight.style.visibility='visible';
+      paint(slotRight,rightNum);
+      pageCountEl.textContent = `${leftNum} - ${rightNum} / ${TOTAL}`;
+    } else {
+      slotRight.style.visibility='hidden';
+      pageCountEl.textContent = `${leftNum} / ${TOTAL}`;
+    }
+    viewport.style.setProperty('--ar', AR_SPREAD);
+    spineEl.classList.add('on');
+    btnPrev.disabled=false;
+    btnNext.disabled = rightNum>=TOTAL;
+  }
+  layoutZoomedStage();
+  fitAll();
+  if (typeof window.onPageChange === 'function') { try { window.onPageChange(mode === 'cover' ? 1 : leftNum); } catch (e) {} }
+}
+
+function easeInOutCubic(t){ return t<0.5 ? 4*t*t*t : 1-Math.pow(-2*t+2,3)/2; }
+
+function animateLeaf(cfg, onDone){
+  flipping = true;
+  leaf.style.left = cfg.left;
+  leaf.style.width = cfg.width;
+  leaf.style.transformOrigin = cfg.origin;
+  paint(leafFront,cfg.front);
+  paint(leafBack,cfg.back);
+  shadeEl.style.left = cfg.left;
+  shadeEl.style.width = cfg.width;
+  shadeEl.style.background = cfg.shadeDir==='right'
+    ? 'linear-gradient(to right, rgba(0,0,0,.5), rgba(0,0,0,0) 55%)'
+    : 'linear-gradient(to left, rgba(0,0,0,.5), rgba(0,0,0,0) 55%)';
+  leaf.style.display='block';
+  leaf.style.transform = `rotateY(${cfg.fromDeg}deg)`;
+  const duration=620;
+  const start=performance.now();
+  const span=cfg.toDeg-cfg.fromDeg;
+  function step(now){
+    const t=Math.min(1,(now-start)/duration);
+    const eased=easeInOutCubic(t);
+    const angle=cfg.fromDeg+span*eased;
+    const lift=Math.sin(t*Math.PI)*7;
+    leaf.style.transform = `rotateY(${angle}deg) translateY(${-lift}px)`;
+    shadeEl.style.opacity = Math.sin(Math.min(1,t)*Math.PI)*0.5;
+    if(t<1){ requestAnimationFrame(step); }
+    else {
+      leaf.style.display='none';
+      shadeEl.style.opacity=0;
+      flipping=false;
+      onDone();
+    }
+  }
+  requestAnimationFrame(step);
+}
+
+function goNext(){
+  if(flipping) return;
+  if(mode==='cover'){
+    if(TOTAL<2) return;
+    animateLeaf({left:'0%',width:'100%',origin:'left center',fromDeg:0,toDeg:-180,
+      front:1,back:2,shadeDir:'right'},
+      ()=>{ mode='spread'; leftNum=2; rightNum=3; updateUI(); });
+    return;
+  }
+  if(rightNum>=TOTAL) return;
+  const N=leftNum;
+  const newRight=N+3;
+  if(newRight<=TOTAL){
+    slotRight.style.visibility='visible';
+    paint(slotRight,newRight);
+  } else {
+    slotRight.style.visibility='hidden';
+  }
+  animateLeaf({left:'50%',width:'50%',origin:'left center',fromDeg:0,toDeg:-180,
+    front:N+1,back:N+2,shadeDir:'right'},
+    ()=>{ leftNum=N+2; rightNum=N+3; updateUI(); });
+}
+
+function goPrev(){
+  if(flipping) return;
+  if(mode==='cover') return;
+  if(leftNum<=2){
+    viewport.style.transition='none';
+    viewport.style.setProperty('--ar', AR_SINGLE);
+    slotLeft.style.display='none';
+    slotRight.style.display='none';
+    void viewport.offsetWidth;
+    viewport.style.transition='';
+    animateLeaf({left:'0%',width:'100%',origin:'left center',fromDeg:-180,toDeg:0,
+      front:1,back:2,shadeDir:'left'},
+      ()=>{ mode='cover'; updateUI(); });
+    return;
+  }
+  const N=leftNum;
+  paint(slotLeft,N-2);
+  animateLeaf({left:'0%',width:'50%',origin:'right center',fromDeg:0,toDeg:180,
+    front:N,back:N-1,shadeDir:'left'},
+    ()=>{ leftNum=N-2; rightNum=N-1; updateUI(); });
+}
+
+document.getElementById('btn-prev').addEventListener('click', goPrev);
+document.getElementById('btn-next').addEventListener('click', goNext);
+let dragMoved=false;
+document.getElementById('zone-prev').addEventListener('click', ()=>{ if(dragMoved){dragMoved=false;return;} goPrev(); });
+document.getElementById('zone-next').addEventListener('click', ()=>{ if(dragMoved){dragMoved=false;return;} goNext(); });
+window.addEventListener('keydown', e=>{
+  if(e.key==='ArrowRight') goNext();
+  if(e.key==='ArrowLeft') goPrev();
+  if(e.key==='+'||e.key==='=') setScale(scale+0.25);
+  if(e.key==='-') setScale(scale-0.25);
+  if(e.key==='0') setScale(1);
+  if(e.key==='Escape') setScale(1);
+});
+
+// ── 확대/축소 & 드래그 이동 ──
+const zoomPct = document.getElementById('zoom-pct');
+const btnZoomIn = document.getElementById('btn-zoom-in');
+const btnZoomOut = document.getElementById('btn-zoom-out');
+const MIN_SCALE=1, MAX_SCALE=3.5;
+let scale=1, panX=0, panY=0;
+
+function applyTransform(){
+  stageEl.style.transform = `translate(${panX}px,${panY}px) scale(${scale})`;
+  zoomPct.textContent = Math.round(scale*100)+'%';
+}
+function clampPan(){
+  const w = stageEl.offsetWidth, h = stageEl.offsetHeight;
+  const boundX = Math.max(0, (w*scale - w)/2);
+  const boundY = Math.max(0, (h*scale - h)/2);
+  panX = Math.max(-boundX, Math.min(boundX, panX));
+  panY = Math.max(-boundY, Math.min(boundY, panY));
+}
+function layoutZoomedStage(){
+  const isZoomed = viewport.classList.contains('zoomed');
+  if(!isZoomed){ stageEl.style.width=''; stageEl.style.height=''; return; }
+  const ar = (mode==='cover') ? AR_SINGLE : AR_SPREAD;
+  const pad = 104;
+  const availW = Math.max(200, window.innerWidth - pad);
+  const availH = Math.max(200, window.innerHeight - pad);
+  let w = availH*ar, h = availH;
+  if(w>availW){ w=availW; h=availW/ar; }
+  stageEl.style.width = w+'px';
+  stageEl.style.height = h+'px';
+  fitAll();
+}
+function updateZoomedState(){
+  const isZoomed = scale > 1.001;
+  viewport.classList.toggle('zoomed', isZoomed);
+  document.body.classList.toggle('is-zoomed', isZoomed);
+  layoutZoomedStage();
+  fitAll();
+}
+window.addEventListener('resize', layoutZoomedStage);
+function setScale(next){
+  scale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, next));
+  if(scale===1){ panX=0; panY=0; }
+  clampPan();
+  applyTransform();
+  updateZoomedState();
+}
+
+btnZoomIn.addEventListener('click', ()=>setScale(scale+0.25));
+document.getElementById('zoom-exit').addEventListener('click', ()=>setScale(1));
+viewport.addEventListener('click', e=>{ if(e.target===viewport && scale>1) setScale(1); });
+btnZoomOut.addEventListener('click', ()=>setScale(scale-0.25));
+zoomPct.addEventListener('click', ()=>setScale(1));
+
+viewport.addEventListener('wheel', e=>{
+  e.preventDefault();
+  setScale(scale + (e.deltaY<0 ? 0.15 : -0.15));
+}, {passive:false});
+
+let dragging=false, dragStartX=0, dragStartY=0, panStartX=0, panStartY=0;
+function dragStart(x,y){
+  if(scale<=1) return;
+  dragging=true; dragMoved=false;
+  dragStartX=x; dragStartY=y; panStartX=panX; panStartY=panY;
+  stageEl.classList.add('dragging');
+}
+function dragMoveTo(x,y){
+  if(!dragging) return;
+  const dx=x-dragStartX, dy=y-dragStartY;
+  if(Math.abs(dx)+Math.abs(dy)>4) dragMoved=true;
+  panX=panStartX+dx; panY=panStartY+dy;
+  clampPan(); applyTransform();
+}
+function dragEnd(){ dragging=false; stageEl.classList.remove('dragging'); }
+
+viewport.addEventListener('mousedown', e=>dragStart(e.clientX,e.clientY));
+window.addEventListener('mousemove', e=>dragMoveTo(e.clientX,e.clientY));
+window.addEventListener('mouseup', dragEnd);
+
+function touchDist(t){ const dx=t[0].clientX-t[1].clientX, dy=t[0].clientY-t[1].clientY; return Math.sqrt(dx*dx+dy*dy); }
+let pinchStartDist=0, pinchStartScale=1;
+viewport.addEventListener('touchstart', e=>{
+  if(e.touches.length===2){
+    pinchStartDist=touchDist(e.touches);
+    pinchStartScale=scale;
+    dragging=false;
+  } else if(e.touches.length===1){
+    dragStart(e.touches[0].clientX, e.touches[0].clientY);
+  }
+}, {passive:false});
+viewport.addEventListener('touchmove', e=>{
+  if(e.touches.length===2){
+    e.preventDefault();
+    setScale(pinchStartScale*(touchDist(e.touches)/pinchStartDist));
+  } else if(e.touches.length===1 && dragging){
+    e.preventDefault();
+    dragMoveTo(e.touches[0].clientX, e.touches[0].clientY);
+  }
+}, {passive:false});
+viewport.addEventListener('touchend', dragEnd);
+
+layoutZoomedStage();
+
+  // ── 기본 틀 추가분: 글/그림 쪽 맞추기 · 바로 가기 · 밀어서 넘기기 ──
+  window.addEventListener('resize', fitAll);
+  viewport.addEventListener('transitionend', fitAll);
+  function goTo(n){
+    if (flipping) return;
+    n = Math.max(1, Math.min(TOTAL, n | 0));
+    if (n === 1) { mode = 'cover'; }
+    else { mode = 'spread'; leftNum = (n % 2 === 0) ? n : n - 1; rightNum = leftNum + 1; }
+    updateUI();
+  }
+  let swipeX = null, swipeY = 0;
+  viewport.addEventListener('touchstart', e => { if (scale <= 1 && e.touches.length === 1) { swipeX = e.touches[0].clientX; swipeY = e.touches[0].clientY; } else swipeX = null; }, { passive: true });
+  viewport.addEventListener('touchend', e => {
+    if (swipeX === null || scale > 1) return;
+    const t = e.changedTouches[0], dx = t.clientX - swipeX, dy = t.clientY - swipeY;
+    swipeX = null;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) { dragMoved = true; setTimeout(() => { dragMoved = false; }, 400); dx < 0 ? goNext() : goPrev(); }
+  });
+  window.BOOKAPI = { goNext, goPrev, goTo, get total(){ return TOTAL; } };
+  try { extras(); } catch (e) { console.error(e); }
+  updateUI();
+}
+
+function paint(el, n){
+  const p = PAGES[n - 1];
+  if (!p) { el.style.backgroundImage = 'none'; el.innerHTML = ''; return; }
+  if (p.src) { el.innerHTML = ''; el.style.backgroundImage = `url(${p.src})`; return; }
+  el.style.backgroundImage = 'none';
+  el.innerHTML = `<div class="pg-html" style="width:${BOOK.pageW}px;height:${BOOK.pageH}px">${p.html}</div>`;
+  fitOne(el.firstElementChild);
+}
+function fitOne(inner){
+  const st = document.getElementById('stage');
+  const k = (st.offsetHeight || 560) / BOOK.pageH;
+  inner.style.transform = `scale(${k})`;
+}
+function fitAll(){ document.querySelectorAll('#stage .pg-html').forEach(fitOne); }
+
+boot();
+</script>
+</body>
+</html>
